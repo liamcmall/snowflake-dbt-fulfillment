@@ -1,0 +1,69 @@
+version: 2
+
+models:
+  - name: int_order_lines__fulfillment
+    description: >
+      Order lines joined to their header, with delivery status derived against the
+      as-of date (var as_of_date, 1995-06-17). Same grain and row count as stg_tpch__lineitem.
+    data_tests:
+      - equal_row_count:
+          arguments:
+            compare_model: ref('stg_tpch__lineitem')
+    columns:
+      - name: order_line_id
+        data_tests: [unique, not_null]
+      - name: order_date
+        description: From the header. Null would mean a line with no order.
+        data_tests: [not_null]
+      - name: is_on_time
+        description: Null for lines not yet received. Never true for an undelivered line.
+        data_tests:
+          - expression_is_true:
+              arguments:
+                expression: "(is_on_time is null) = (not is_received)"
+
+unit_tests:
+  - name: on_time_only_counts_received_lines
+    description: >
+      A line received on its commit date is on time. A line whose planned receipt is
+      after the as-of date is in transit and has no on-time value, even if the plan
+      beats the commit date.
+    model: int_order_lines__fulfillment
+    given:
+      - input: ref('stg_tpch__lineitem')
+        rows:
+          - {order_key: 1, line_number: 1, extended_price: 100.00, discount_rate: 0.05, tax_rate: 0.02,
+             ship_date: '1995-01-01', commit_date: '1995-01-10', receipt_date: '1995-01-10', return_flag: 'A', line_status: 'F'}
+          - {order_key: 1, line_number: 2, extended_price: 100.00, discount_rate: 0.00, tax_rate: 0.00,
+             ship_date: '1995-01-01', commit_date: '1995-01-10', receipt_date: '1995-01-11', return_flag: 'R', line_status: 'F'}
+          - {order_key: 1, line_number: 3, extended_price: 100.00, discount_rate: 0.00, tax_rate: 0.00,
+             ship_date: '1995-06-15', commit_date: '1995-07-30', receipt_date: '1995-06-20', return_flag: 'N', line_status: 'F'}
+          - {order_key: 1, line_number: 4, extended_price: 100.00, discount_rate: 0.00, tax_rate: 0.00,
+             ship_date: '1995-07-01', commit_date: '1995-07-30', receipt_date: '1995-07-05', return_flag: 'N', line_status: 'O'}
+      - input: ref('stg_tpch__orders')
+        rows:
+          - {order_key: 1, customer_key: 7, order_date: '1994-12-20', order_priority: '1-URGENT'}
+    expect:
+      rows:
+        - {line_number: 1, net_revenue: 95.0000, is_received: true,  is_in_transit: false, is_on_time: true,  days_late_vs_commit: 0,    is_returned: false}
+        - {line_number: 2, net_revenue: 100.0000, is_received: true, is_in_transit: false, is_on_time: false, days_late_vs_commit: 1,    is_returned: true}
+        - {line_number: 3, net_revenue: 100.0000, is_received: false, is_in_transit: true, is_on_time: null,  days_late_vs_commit: null, is_returned: false}
+        - {line_number: 4, net_revenue: 100.0000, is_received: false, is_in_transit: false, is_on_time: null, days_late_vs_commit: null, is_returned: false}
+
+  - name: line_total_matches_generator_cents
+    description: >
+      $1,234.56 with 6% discount and 3% tax. Decimal math gives 1,195.300992, which rounds to
+      119,530 cents. The generator truncates at each step: 123456 * 94 / 100 = 116048.64, kept as
+      116048, then 116048 * 103 / 100 = 119529.44, kept as 119529. One cent apart per line.
+    model: int_order_lines__fulfillment
+    given:
+      - input: ref('stg_tpch__lineitem')
+        rows:
+          - {order_key: 2, line_number: 1, extended_price: 1234.56, discount_rate: 0.06, tax_rate: 0.03,
+             ship_date: '1994-01-01', commit_date: '1994-01-10', receipt_date: '1994-01-05'}
+      - input: ref('stg_tpch__orders')
+        rows:
+          - {order_key: 2, customer_key: 1, order_date: '1993-12-01'}
+    expect:
+      rows:
+        - {order_key: 2, line_total_cents: 119529}

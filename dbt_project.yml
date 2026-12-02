@@ -1,0 +1,37 @@
+name: fulfillment_metrics
+version: "1.0.0"
+config-version: 2
+require-dbt-version: [">=1.10.0", "<2.0.0"]
+
+profile: fulfillment_metrics
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+docs-paths: ["docs", "models"]
+
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # TPC-H freezes "today" at 1995-06-17. Anything dated after it is a plan, not a fact.
+  as_of_date: "1995-06-17"
+
+models:
+  fulfillment_metrics:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
+    reporting:
+      +materialized: table
+      +schema: reporting
+
+data_tests:
+  fulfillment_metrics:
+    +severity: error

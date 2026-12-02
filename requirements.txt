@@ -1,0 +1,5 @@
+# Versions this project was built and tested with (December 2026).
+dbt-core==1.12.7
+dbt-snowflake==1.12.5
+dbt-duckdb==1.11.1
+tpchgen-cli==4.0.0

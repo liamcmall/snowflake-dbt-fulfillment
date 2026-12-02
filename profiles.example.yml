@@ -1,0 +1,34 @@
+# Copy to ~/.dbt/profiles.yml, or rename to profiles.yml here and set DBT_PROFILES_DIR=.
+# Credentials come from environment variables. profiles.yml is git-ignored; never commit it.
+fulfillment_metrics:
+  target: snowflake
+  outputs:
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"   # account identifier, e.g. ORGNAME-ACCOUNTNAME
+      user: DBT_SVC                                     # service user from setup/snowflake_setup.sql
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: TRANSFORMER
+      warehouse: TRANSFORM_WH
+      database: ANALYTICS
+      schema: dbt_dev        # models land in DBT_DEV_STAGING, DBT_DEV_MARTS, ...
+      threads: 4
+
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: DBT_SVC
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: TRANSFORMER
+      warehouse: TRANSFORM_WH
+      database: ANALYTICS
+      schema: prod           # models land in plain STAGING, MARTS, REPORTING
+      threads: 4
+
+    # Free local target: same models and tests on DuckDB with generated TPC-H data.
+    # CI uses it so the public repo proves itself without Snowflake credentials.
+    duckdb:
+      type: duckdb
+      path: "{{ env_var('DUCKDB_PATH', 'data/tpch.duckdb') }}"
+      schema: dbt_dev
+      threads: 4

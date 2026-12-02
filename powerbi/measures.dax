@@ -1,0 +1,83 @@
+// Fulfillment report measures.
+// Rule: measures add up or divide columns dbt already built. Business logic
+// (what counts as received, on time, returned) lives in dbt, not here.
+//
+// Relationships expected (see powerbi/README.md):
+//   fct_order_lines[order_date]   -> dim_dates[date_day]    active
+//   fct_order_lines[receipt_date] -> dim_dates[date_day]    inactive, used by delivery measures
+//   fct_orders[order_date]        -> dim_dates[date_day]    active
+//   fct_order_lines -> dim_customers, dim_parts, dim_suppliers; fct_orders -> dim_customers
+
+// ---- Revenue (booked on order date)
+Net Revenue = SUM ( fct_order_lines[net_revenue] )
+
+Orders = COUNTROWS ( fct_orders )
+
+Order Total incl Tax = SUM ( fct_orders[order_total_price] )
+
+Avg Order Value = DIVIDE ( [Order Total incl Tax], [Orders] )
+
+// ---- Delivery (dated by receipt date, received lines only)
+Lines Received =
+CALCULATE (
+    COUNTROWS ( fct_order_lines ),
+    fct_order_lines[is_received] = TRUE (),
+    USERELATIONSHIP ( fct_order_lines[receipt_date], dim_dates[date_day] )
+)
+
+Lines On Time =
+CALCULATE (
+    COUNTROWS ( fct_order_lines ),
+    fct_order_lines[is_on_time] = TRUE (),
+    USERELATIONSHIP ( fct_order_lines[receipt_date], dim_dates[date_day] )
+)
+
+On-Time Line Rate = DIVIDE ( [Lines On Time], [Lines Received] )
+
+Lines Returned =
+CALCULATE (
+    COUNTROWS ( fct_order_lines ),
+    fct_order_lines[is_returned] = TRUE (),
+    USERELATIONSHIP ( fct_order_lines[receipt_date], dim_dates[date_day] )
+)
+
+Return Rate = DIVIDE ( [Lines Returned], [Lines Received] )
+
+Avg Days Late vs Commit =
+DIVIDE (
+    CALCULATE (
+        SUM ( fct_order_lines[days_late_vs_commit] ),
+        USERELATIONSHIP ( fct_order_lines[receipt_date], dim_dates[date_day] )
+    ),
+    [Lines Received]
+)
+
+Lines In Transit =
+CALCULATE ( COUNTROWS ( fct_order_lines ), fct_order_lines[is_in_transit] = TRUE () )
+
+// Order level, dated by order date. Closest TPC-H gets to OTIF; "in full" is not measurable here.
+On-Time Complete Order Rate =
+DIVIDE (
+    CALCULATE ( COUNTROWS ( fct_orders ), fct_orders[is_on_time_complete] = TRUE () ),
+    CALCULATE ( COUNTROWS ( fct_orders ), fct_orders[is_fully_received] = TRUE () )
+)
+
+// ---- Packaging formats
+Units Shipped =
+CALCULATE ( SUM ( fct_order_lines[quantity] ), fct_order_lines[is_shipped] = TRUE () )
+
+// ---- Reconciliation: does the report match the warehouse?
+// Each returns 0 when Power BI's total equals the dbt tie-out table. Shown on the
+// Reconciliation page; anything other than 0 means rows were lost or duplicated
+// on the way into the model (bad relationship, filtered import, wrong data type).
+Tie-out Diff Lines =
+CALCULATE ( COUNTROWS ( fct_order_lines ), REMOVEFILTERS () )
+    - CALCULATE ( MAX ( rpt_reconciliation[actual_value] ), rpt_reconciliation[check_order] = 1, REMOVEFILTERS () )
+
+Tie-out Diff Net Revenue =
+CALCULATE ( [Net Revenue], REMOVEFILTERS () )
+    - CALCULATE ( MAX ( rpt_reconciliation[actual_value] ), rpt_reconciliation[check_order] = 2, REMOVEFILTERS () )
+
+Tie-out Diff Received Lines =
+CALCULATE ( [Lines Received], REMOVEFILTERS () )
+    - CALCULATE ( MAX ( rpt_reconciliation[actual_value] ), rpt_reconciliation[check_order] = 5, REMOVEFILTERS () )

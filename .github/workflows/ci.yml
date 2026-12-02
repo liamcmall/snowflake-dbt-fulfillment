@@ -1,0 +1,26 @@
+name: dbt build (DuckDB)
+
+# Runs every model, data test and unit test against generated TPC-H data in DuckDB.
+# No Snowflake credentials needed, so it can run on a public repo.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DBT_PROFILES_DIR: .
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install dbt-core==1.12.7 dbt-duckdb==1.11.1 tpchgen-cli==4.0.0
+      - run: python scripts/load_local_tpch.py --scale 0.1
+      - run: cp profiles.example.yml profiles.yml
+      - run: dbt build --target duckdb
+      - name: Prove the tests can fail
+        run: bash scripts/prove_tests.sh

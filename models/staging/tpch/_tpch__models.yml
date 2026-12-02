@@ -1,0 +1,99 @@
+version: 2
+
+models:
+  - name: stg_tpch__orders
+    description: Order headers, renamed and typed. One row per order.
+    columns:
+      - name: order_key
+        data_tests: [unique, not_null]
+      - name: customer_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_tpch__customers')
+                field: customer_key
+      - name: order_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['F', 'O', 'P']
+      - name: order_date
+        data_tests: [not_null]
+
+  - name: stg_tpch__lineitem
+    description: Order lines, renamed and typed. One row per (order_key, line_number).
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [order_key, line_number]
+      # A line cannot arrive before it ships, or ship before it was ordered.
+      - expression_is_true:
+          arguments:
+            expression: "receipt_date >= ship_date"
+      - expression_is_true:
+          arguments:
+            expression: "discount_rate between 0 and 0.10 and tax_rate between 0 and 0.08"
+    columns:
+      - name: order_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_tpch__orders')
+                field: order_key
+      - name: part_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_tpch__parts')
+                field: part_key
+      - name: supplier_key
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_tpch__suppliers')
+                field: supplier_key
+      - name: quantity
+        data_tests:
+          - expression_is_true:
+              arguments:
+                expression: "quantity > 0"
+      - name: return_flag
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['R', 'A', 'N']
+      - name: line_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['F', 'O']
+
+  - name: stg_tpch__customers
+    columns:
+      - name: customer_key
+        data_tests: [unique, not_null]
+      - name: market_segment
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['AUTOMOBILE', 'BUILDING', 'FURNITURE', 'HOUSEHOLD', 'MACHINERY']
+
+  - name: stg_tpch__parts
+    columns:
+      - name: part_key
+        data_tests: [unique, not_null]
+      - name: container
+        data_tests: [not_null]
+
+  - name: stg_tpch__suppliers
+    columns:
+      - name: supplier_key
+        data_tests: [unique, not_null]
+
+  - name: stg_tpch__nations
+    description: Nations with their region name folded in (25 rows).
+    columns:
+      - name: nation_key
+        data_tests: [unique, not_null]

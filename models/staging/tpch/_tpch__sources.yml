@@ -1,0 +1,36 @@
+version: 2
+
+sources:
+  - name: tpch
+    description: >
+      TPC-H benchmark data: a wholesale parts supplier's orders, order lines, customers,
+      parts and suppliers. Every Snowflake account can read it from the shared
+      SNOWFLAKE_SAMPLE_DATA database, so nothing has to be loaded. Locally and in CI the
+      same tables are generated into DuckDB (scripts/load_local_tpch.py).
+      The data is synthetic. Rates computed from it describe the generator, not a business.
+    database: "{{ var('tpch_database', 'SNOWFLAKE_SAMPLE_DATA') if target.type == 'snowflake' else target.database }}"
+    schema: "{{ var('tpch_schema', 'TPCH_SF1') if target.type == 'snowflake' else 'tpch_sf' }}"
+    tables:
+      - name: orders
+        description: One row per order header.
+        columns:
+          - name: o_orderkey
+            data_tests: [unique, not_null]
+      - name: lineitem
+        description: One row per order line. Grain is (l_orderkey, l_linenumber).
+      - name: customer
+        columns:
+          - name: c_custkey
+            data_tests: [unique, not_null]
+      - name: part
+        columns:
+          - name: p_partkey
+            data_tests: [unique, not_null]
+      - name: supplier
+        columns:
+          - name: s_suppkey
+            data_tests: [unique, not_null]
+      - name: partsupp
+        description: Which suppliers carry which parts. Grain is (ps_partkey, ps_suppkey).
+      - name: nation
+      - name: region
